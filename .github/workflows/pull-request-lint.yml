@@ -1,7 +1,10 @@
 name: pull-request-lint
 
 on:
-  pull_request_target:
+  # pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+  # pull_request_target in public repos (startup_failure). Same-repo PRs still
+  # get secrets and the declared write token here; fork PRs do not.
+  pull_request:
     types:
       - labeled
       - opened
@@ -25,7 +28,7 @@ jobs:
         if: github.event_name == 'merge_group' || github.event_name == 'push'
         run: echo "Skipping lint in queue context"
       - name: Lint PR title
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: p6m7g8-actions/p6-gh-pr-title-lint@main
         with:
           gh_token: ${{ secrets.GITHUB_TOKEN }}
