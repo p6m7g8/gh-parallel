@@ -1,12 +1,13 @@
 name: Enqueue PR to Merge Queue (after CI)
 
 on:
-  # Build finishes well before Claude Code Review, so firing only on Build
-  # means the first enqueue always races a still-running `claude-review` and
-  # fails with "Required status check is in progress". Fire again when the
-  # slow lane finishes.
+  # Fire when ANY required gate finishes, not just Build. Whichever of build,
+  # claude-review, the auto-approve approval, or "Lint PR title" lands last
+  # must re-fire the enqueue, or the PR sits APPROVED and CLEAN but never
+  # queued (53 distribution PRs did on 2026-12-30). Early fires are harmless:
+  # p6-gh-pr-enqueue retries briefly, and skips PRs already queued.
   workflow_run:
-    workflows: ["Build", "Claude Code Review"]
+    workflows: ["Build", "Claude Code Review", "auto-approve", "pull-request-lint"]
     types: [completed]
 
 jobs:
