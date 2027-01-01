@@ -1,20 +1,57 @@
 name: Build
 
 on:
-  pull_request: {}
-  # The merge queue needs `build` to report on the queue ref.
-  # merge_group alone was not dispatching, so mirror the
-  # push-on-queue-ref trigger the review workflows already use.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  # The merge queue needs `build` and `Lint PR title` to report on the queue
+  # ref, and merge_group is not dispatching (last such event org-wide was
+  # 2026-03-09). `claude-review` and `pull-request-lint` use the same trigger,
+  # but note the difference: they no-op on queue refs, whereas this workflow
+  # deliberately runs the FULL build there. Building the merged result is the
+  # entire point of a merge queue, so this one must not be stubbed out.
   push:
     branches:
       - gh-readonly-queue/**
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  # event_name is part of the key on purpose. A `push` to a gh-readonly-queue
+  # ref and a `merge_group` on that same ref both leave
+  # `github.event.pull_request.number` empty and both resolve `github.ref` to
+  # the queue ref, so without it the two share a group and cancel-in-progress
+  # cancels one of them. A cancelled required check dequeues the PR.
+  group: build-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # Only PR runs are cancellable. A cancelled required check dequeues the PR,
+  # so a queue-ref build must never be superseded by anything.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: build
     runs-on: ubuntu-latest
     steps:
       - name: Build
         uses: p6m7g8-actions/p6-repo-build@main
+        with:
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+
+  lint_pr_title:
+    name: Lint PR title
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Skip PR title lint in merge queue context
+        if: github.event_name == 'merge_group'
+        run: echo "No PR title in merge_group event; marking check successful."
+      - name: Lint PR title
+        if: github.event_name == 'pull_request'
+        uses: p6m7g8-actions/p6-gh-pr-title-lint@main
         with:
           gh_token: ${{ secrets.GITHUB_TOKEN }}
